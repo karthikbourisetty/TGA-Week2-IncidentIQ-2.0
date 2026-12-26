@@ -276,9 +276,9 @@ class DashboardTests(unittest.TestCase):
     def test_four_tabs_and_shared_filters(self, client):
         app = AppTest.from_file(str(PROJECT / "app.py")).run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.title[0].value, "IncidentIQ - AI Incident Analyzer")
+        self.assertEqual(app.title[0].value, "Incident overview")
         self.assertEqual([tab.label for tab in app.tabs], ["Upload", "✨ AI Insights", "Dashboard", "AI Chat"])
-        self.assertEqual(len(app.metric), 0)
+        self.assertEqual(app.tabs[2].metric[0].value, "48")
         app.file_uploader[0].set_value((SAMPLE.name, SAMPLE.read_bytes(), "text/csv")).run()
         dashboard = app.tabs[2]
         self.assertEqual([card.label for card in dashboard.metric], ["Total", "P1", "P2", "P3", "P4"])

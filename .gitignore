@@ -6,3 +6,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+!.env.example
+.knowledge-data.DS_Store
+.incidentiq/
+.cache/

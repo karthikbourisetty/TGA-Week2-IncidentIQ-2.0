@@ -21,28 +21,50 @@ from analytics import (
     timeline_start,
     weekly_volume,
 )
+from config import HISTORICAL_CSV
 from routing import SUMMARY_QUESTION, answer_question
+from ui_components import NAV_LABELS, dashboard_heading, mount_styles, sidebar_brand
 
 
 TIMELINES = {"All dates": None, "Last 1 month": 1, "Last 2 months": 2, "Last 3 months": 3, "Custom": None}
 
 
+def remember_upload():
+    upload = st.session_state.get("incident_upload")
+    st.session_state.saved_incident_upload = (upload.name, upload.getvalue()) if upload else None
+
+
 def upload_incidents():
     st.header("Upload incident tickets")
     st.write("Upload an Excel workbook (.xlsx) or a CSV. Excel imports use the first worksheet.")
-    upload = st.file_uploader("Incident ticket file", type=["xlsx", "csv"], key="incident_upload")
+    upload = st.file_uploader(
+        "Incident ticket file", type=["xlsx", "csv"], key="incident_upload", on_change=remember_upload,
+    )
+    saved = st.session_state.get("saved_incident_upload")
+    if upload:
+        name, content = upload.name, upload.getvalue()
+    elif saved:
+        name, content = saved
+        st.button("Clear saved upload", on_click=lambda: st.session_state.pop("saved_incident_upload", None))
+    elif st.checkbox("Use bundled synthetic incidents", value=True, key="bundled_dashboard"):
+        try:
+            name, content = HISTORICAL_CSV.name, HISTORICAL_CSV.read_bytes()
+        except OSError:
+            st.error("The bundled historical CSV is missing.")
+            return None, None
+    else:
+        name, content = None, None
     with st.expander("Required columns"):
         st.code(",".join(COLUMNS), language="text")
         st.write("Use unique incident IDs, YYYY-MM-DD dates or Excel date cells, and non-negative recovery minutes. "
                  "Use P1–P4 in the severity column, which can also be named priority.")
 
-    if upload is None:
+    if content is None:
         return None, None
 
-    content = upload.getvalue()
-    validation = read_incidents(content, upload.name)
+    validation = read_incidents(content, name)
     if validation.rejected is not None:
-        summary = f"{upload.name} · {len(validation.rows)} passed · {len(validation.rejected)} failed"
+        summary = f"{name} · {len(validation.rows)} passed · {len(validation.rejected)} failed"
         if validation.rejected:
             st.warning(summary)
             with st.expander("Rejected rows", expanded=True):
@@ -88,32 +110,48 @@ def select_filters(rows, dataset_key):
 def show_dashboard(rows, selected):
     st.caption(f"{selected.start:%b %d, %Y} to {selected.end:%b %d, %Y}")
     stats = {"Total": len(rows), **priority_counts(rows).to_dict()}
-    for card, (label, count) in zip(st.columns(5), stats.items()):
-        card.metric(label, count, border=True)
+    with st.container(key="iq-dashboard-kpis"):
+        for card, (label, count) in zip(st.columns(5), stats.items()):
+            card.metric(label, count, border=True)
     if rows.empty:
         st.info("No incidents match these filters.")
         return
 
     weekly = weekly_volume(rows).rename_axis("Week starting").reset_index(name="Incidents")
     weekly["Week starting"] = weekly["Week starting"].astype(str)
-    weekly_chart = px.bar(
-        weekly, x="Week starting", y="Incidents", title="Weekly incident volume",
-        color_discrete_sequence=["#147D74"],
-    )
-    weekly_chart.update_xaxes(type="date", title="Week starting Monday")
+    weekly_chart = px.bar(weekly, x="Week starting", y="Incidents", color_discrete_sequence=["#7370eb"])
+    date_ticks = weekly["Week starting"].iloc[::max(1, (len(weekly) + 6) // 7)]
+    weekly_chart.update_xaxes(type="date", title=None, tickformat="%b %d", tickvals=date_ticks)
+    weekly_chart.update_yaxes(title=None, rangemode="tozero", dtick=1 if weekly["Incidents"].max() < 5 else None)
+    weekly_chart.update_traces(hovertemplate="%{x|%b %d, %Y}<br>%{y} incidents<extra></extra>")
 
     by_app = counts_by(rows, "application").rename_axis("Application").reset_index(name="Incidents")
-    app_chart = px.bar(
-        by_app, x="Incidents", y="Application", orientation="h", title="Incidents by application",
-        color_discrete_sequence=["#4265A9"],
-    )
-    app_chart.update_yaxes(autorange="reversed")
+    app_chart = px.bar(by_app, x="Incidents", y="Application", orientation="h", color_discrete_sequence=["#409dbe"])
+    app_chart.update_yaxes(autorange="reversed", title=None)
+    app_chart.update_xaxes(title=None, rangemode="tozero")
+    app_chart.update_traces(texttemplate="%{x}", textposition="outside", cliponaxis=False,
+                            hovertemplate="%{y}<br>%{x} incidents<extra></extra>")
+    for chart in (weekly_chart, app_chart):
+        chart.update_layout(height=248, margin=dict(l=6, r=26, t=12, b=16), bargap=.33,
+                            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
 
-    left, right = st.columns([3, 2])
-    left.plotly_chart(weekly_chart)
-    right.plotly_chart(app_chart)
-    st.subheader("Incident tickets")
-    st.dataframe(rows.sort_values("date", ascending=False, kind="stable"), hide_index=True)
+    with st.container(key="iq-dashboard-charts"):
+        left, right = st.columns([3, 2], gap="medium")
+        with left:
+            st.subheader("Weekly volume", anchor=False)
+            st.plotly_chart(weekly_chart, config={"displayModeBar": False})
+        with right:
+            st.subheader("Incidents by application", anchor=False)
+            st.plotly_chart(app_chart, config={"displayModeBar": False})
+    st.subheader("Incident tickets", anchor=False)
+    st.dataframe(
+        rows.sort_values("date", ascending=False, kind="stable"), hide_index=True,
+        column_config={
+            "incident_id": "Incident ID", "date": "Date", "application": "Application",
+            "severity": "Priority", "root_cause": "Recorded cause",
+            "recovery_minutes": st.column_config.NumberColumn("Recovery (min)", format="%.0f"),
+        },
+    )
 
 
 def show_bullets(points):
@@ -202,11 +240,11 @@ def show_chat_answer(messages, answer):
             st.caption(answer.evidence)
 
 
-def main():
-    title = "IncidentIQ - AI Incident Analyzer"
-    st.set_page_config(page_title=title, layout="wide")
-    st.title(title)
-    upload, insights, dashboard, chat = st.tabs(["Upload", "✨ AI Insights", "Dashboard", "AI Chat"])
+def incident_analytics():
+    dashboard_heading()
+    upload, insights, dashboard, chat = st.tabs(
+        ["Upload", "✨ AI Insights", "Dashboard", "AI Chat"], default="Dashboard",
+    )
     with upload:
         tickets, dataset_key = upload_incidents()
 
@@ -219,8 +257,8 @@ def main():
 
     applications = tickets["application"].unique().tolist()
     with dashboard:
-        st.header("Incident dashboard")
-        selected = select_filters(tickets, dataset_key)
+        with st.container(key="iq-filters"):
+            selected = select_filters(tickets, dataset_key)
         if selected:
             rows = filter_incidents(tickets, selected)
             context = (dataset_key, selected)
@@ -238,6 +276,27 @@ def main():
         show_insights(rows, applications, context)
     with chat:
         show_chat(rows, applications, context)
+
+
+def main():
+    from knowledge_ui import PAGES
+
+    st.set_page_config(page_title="IncidentIQ 2.0 | SRE Knowledge Assistant", layout="wide")
+    mount_styles()
+    sidebar_brand()
+    st.sidebar.html('<div class="iq-nav-label">WORKSPACE</div>')
+    page = st.sidebar.radio(
+        "Workspace", ["Incident Analytics", *PAGES], format_func=NAV_LABELS.__getitem__, label_visibility="collapsed",
+    )
+    st.sidebar.html('<div class="iq-environment">Synthetic training data</div>')
+    if page == "Incident Analytics":
+        incident_analytics()
+    else:
+        # Keep analytics filters when their widgets are off the current page.
+        for key in list(st.session_state):
+            if key == "bundled_dashboard" or key.startswith(("timeline_", "apps_", "severity_", "dates_")):
+                st.session_state[key] = st.session_state[key]
+        PAGES[page]()
 
 
 if __name__ == "__main__":

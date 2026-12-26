@@ -1,0 +1,21 @@
+dependent_id,dependency_id,description,criticality
+APP-PAY,APP-ORA,Transaction persistence,required
+APP-PAY,APP-KAFKA,Event publication,conditional
+APP-SPK,APP-KAFKA,Payment event input,required
+APP-AF,APP-SPK,Reporting DAG completion,conditional
+APP-ORA,CMP-ORA-DB,Transaction database engine,required
+APP-ORA,CMP-ORA-POOL,Oracle-facing clients,required
+APP-AF,CMP-AF-SCHED,Scheduling,required
+APP-AF,CMP-AF-META,Workflow state storage,required
+APP-PAY,CMP-PAY-GW,Inbound gateway path,required
+APP-PAY,CMP-PAY-POOL,Database connection acquisition,required
+APP-SPK,CMP-SPK-EXEC,Distributed computation,required
+APP-SPK,CMP-SPK-S3,Reporting output persistence,conditional
+APP-KAFKA,CMP-KAFKA-BROKER,Event transport,required
+APP-KAFKA,CMP-KAFKA-TOPIC,Payment event stream,required
+CMP-ORA-POOL,CMP-ORA-DB,Database connections,required
+CMP-AF-SCHED,CMP-AF-META,Scheduler state,required
+CMP-PAY-GW,CMP-PAY-POOL,Payment request database operations,conditional
+CMP-PAY-POOL,CMP-ORA-DB,Transaction database sessions,required
+CMP-SPK-EXEC,CMP-KAFKA-TOPIC,Input event consumption,required
+CMP-KAFKA-TOPIC,CMP-KAFKA-BROKER,Topic partition availability,required

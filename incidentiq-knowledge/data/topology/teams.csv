@@ -1,0 +1,6 @@
+team_id,name,responsibility
+TEAM-DATABASE,Database Operations,Oracle availability and performance
+TEAM-ORCHESTRATION,Workflow Operations,Airflow DAG scheduling and dependencies
+TEAM-PAYMENTS,Payments Engineering,Payments API availability and latency
+TEAM-DATA,Data Engineering,Spark processing and outputs
+TEAM-STREAMING,Streaming Platform,Kafka availability and throughput

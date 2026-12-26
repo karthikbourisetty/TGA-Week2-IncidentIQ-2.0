@@ -1,11 +1,47 @@
 [server]
 address = "127.0.0.1"
 
+[client]
+toolbarMode = "viewer"
+
 [browser]
 gatherUsageStats = false
 
+[theme]
+base = "light"
+font = "sans-serif"
+codeFont = "monospace"
+baseRadius = "0.6rem"
+buttonRadius = "0.5rem"
+showWidgetBorder = true
+showSidebarBorder = false
+
 [theme.light]
-primaryColor = "#147D74"
+primaryColor = "#4947cb"
+backgroundColor = "#f5f6fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172445"
+borderColor = "#dce2ef"
+dataframeHeaderBackgroundColor = "#edf0fa"
 
 [theme.dark]
-primaryColor = "#53C9BB"
+primaryColor = "#a6a8ff"
+backgroundColor = "#111a2e"
+secondaryBackgroundColor = "#18243d"
+textColor = "#e8edfc"
+borderColor = "#314060"
+dataframeHeaderBackgroundColor = "#23314f"
+
+[theme.light.sidebar]
+primaryColor = "#abaeff"
+backgroundColor = "#10182e"
+secondaryBackgroundColor = "#1a2643"
+textColor = "#f2f5ff"
+borderColor = "#2a3856"
+
+[theme.dark.sidebar]
+primaryColor = "#abaeff"
+backgroundColor = "#10182e"
+secondaryBackgroundColor = "#1a2643"
+textColor = "#f2f5ff"
+borderColor = "#2a3856"

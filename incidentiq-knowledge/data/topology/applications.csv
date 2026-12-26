@@ -1,0 +1,6 @@
+application_id,application,description,team_id
+APP-ORA,Oracle,Relational transaction database,TEAM-DATABASE
+APP-AF,Airflow,Batch workflow orchestration,TEAM-ORCHESTRATION
+APP-PAY,Payments API,Payment request handling and event publishing,TEAM-PAYMENTS
+APP-SPK,Spark,Payment event transformation and reporting,TEAM-DATA
+APP-KAFKA,Kafka,Payment event streaming,TEAM-STREAMING

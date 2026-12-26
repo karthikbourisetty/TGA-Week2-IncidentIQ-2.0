@@ -1,12 +1,9 @@
 """Choose an analytics tool, validate its arguments, and format its result locally."""
 
 import json
-import os
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
-from dotenv import load_dotenv
 from openai import APITimeoutError, OpenAI, OpenAIError
 
 from analytics import (
@@ -20,7 +17,9 @@ from analytics import (
 )
 
 
-ENV_FILE = Path(__file__).with_name(".env")
+from config import ENV_FILE, FeatureError, value
+
+
 SUMMARY_TOOL = "summarize_incidents"
 SUMMARY_QUESTION = "Summarize the current incident selection for an SRE handoff."
 
@@ -185,12 +184,12 @@ def local_fallback(question, rows, applications, reason):
 
 
 def answer_question(question, rows, applications):
-    if "OPENROUTER_API_KEY" not in os.environ:
-        try:
-            load_dotenv(ENV_FILE, override=False, interpolate=False)
-        except (OSError, UnicodeError):
-            return local_fallback(question, rows, applications, "Could not read the project .env file.")
-    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    try:
+        key = value("OPENROUTER_API_KEY", env_file=ENV_FILE)
+        base_url = value("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1", env_file=ENV_FILE)
+        model = value("OPENROUTER_MODEL", "openai/gpt-4o-mini", env_file=ENV_FILE)
+    except FeatureError as error:
+        return local_fallback(question, rows, applications, str(error))
     if not key:
         explanation = "AI features need an API key. See the project README for setup."
     else:
@@ -200,9 +199,9 @@ def answer_question(question, rows, applications):
             tools = [tool for tool in TOOL_DEFINITIONS if tool["function"]["name"] == SUMMARY_TOOL]
         tool_choice = {"type": "function", "function": {"name": SUMMARY_TOOL}} if summary_request else "auto"
         try:
-            with OpenAI(api_key=key, base_url="https://openrouter.ai/api/v1", timeout=15, max_retries=0) as client:
+            with OpenAI(api_key=key, base_url=base_url, timeout=15, max_retries=0) as client:
                 response = client.chat.completions.create(
-                    model="openai/gpt-4o-mini",
+                    model=model,
                     messages=[{"role": "user", "content": question}],
                     tools=tools,
                     tool_choice=tool_choice,

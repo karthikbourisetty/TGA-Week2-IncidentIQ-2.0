@@ -1,0 +1,11 @@
+component_id,name,kind,application_id
+CMP-ORA-DB,Oracle primary database,database,APP-ORA
+CMP-ORA-POOL,Oracle-facing client pool,connection pool,APP-ORA
+CMP-AF-SCHED,Airflow scheduler,scheduler,APP-AF
+CMP-AF-META,Airflow metadata database,database,APP-AF
+CMP-PAY-GW,Payments API gateway,gateway,APP-PAY
+CMP-PAY-POOL,Payments API connection pool,connection pool,APP-PAY
+CMP-SPK-EXEC,Spark executor pool,compute,APP-SPK
+CMP-SPK-S3,Synthetic reporting S3 bucket,object storage,APP-SPK
+CMP-KAFKA-BROKER,Kafka broker cluster,broker,APP-KAFKA
+CMP-KAFKA-TOPIC,Payment events topic,topic,APP-KAFKA

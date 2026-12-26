@@ -1,0 +1,3 @@
+# Keep the dataset bytes stable across checkouts so the SHA-256 manifest validates.
+incidentiq-knowledge/data/** -text
+synthetic_production_incidents.csv -text

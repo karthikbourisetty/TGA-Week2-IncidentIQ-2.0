@@ -1,0 +1,9 @@
+root_cause_id,name
+RC-BROKER-SATURATION,Broker saturation
+RC-CONNECTION-POOL,Connection pool
+RC-DAG-DEPENDENCY,DAG dependency
+RC-DATA-SKEW,Data skew
+RC-DATABASE-BLOCKING,Database blocking
+RC-EXECUTOR-MEMORY,Executor memory
+RC-SCHEDULER-DELAY,Scheduler delay
+RC-UPSTREAM-TIMEOUT,Upstream timeout

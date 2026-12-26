@@ -1,0 +1,7 @@
+PASS: original 48 incidents byte-identical to GitHub blob
+PASS: 108 documents, original incident values, references, metadata and hashes
+PASS: 136 graph nodes, 430 relationships, 20 directed dependencies
+PASS: expected Kafka and Oracle downstream impact fixtures (potential impact only)
+PASS: all cross-references, runbook coverage, and manifest checks
+No external services contacted.
+PASS: tampered RCA rejected (negative test on temporary copy)
