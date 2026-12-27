@@ -206,6 +206,22 @@ class GraphTests(unittest.TestCase):
         self.assertTrue(driver.call_args.kwargs["encrypted"])
         self.assertIsInstance(driver.call_args.kwargs["trusted_certificates"], neo4j_graph.TrustCustomCAs)
 
+    def test_node_picker_can_load_when_relationship_csv_is_invalid(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            graph = root / "data/graph"
+            graph.mkdir(parents=True)
+            (graph / "nodes.csv").write_text(
+                'node_id,label,properties\nAPP-KAFKA,Application,"{""id"": ""APP-KAFKA"", ""name"": ""Kafka""}"\n',
+                encoding="utf-8",
+            )
+            (graph / "relationships.csv").write_text(
+                "source_id,target_id,relationship,properties\nAPP-KAFKA,,DEPENDS_ON,{}\n", encoding="utf-8",
+            )
+            self.assertEqual(neo4j_graph.graph_nodes(root)[0]["props"]["name"], "Kafka")
+            with self.assertRaisesRegex(FeatureError, "Unknown graph relationship"):
+                neo4j_graph.graph_tables(root)
+
     def test_supplied_graph_and_path_direction(self):
         nodes, edges = neo4j_graph.graph_tables()
         self.assertEqual((len(nodes), len(edges)), (136, 430))

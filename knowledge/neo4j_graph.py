@@ -152,8 +152,9 @@ def stats():
     return {"nodes": nodes[0]["total"], "relationships": edges[0]["total"]}
 
 
-def graph_tables(root=DATASET):
-    nodes, edges = [], []
+def graph_nodes(root=DATASET):
+    """Load node names and IDs independently of the relationship import file."""
+    nodes = []
     try:
         with (root / "data/graph/nodes.csv").open(encoding="utf-8", newline="") as file:
             for row in csv.DictReader(file):
@@ -162,9 +163,18 @@ def graph_tables(root=DATASET):
                 if row["label"] not in LABELS or props["id"] != node_id or "dataset" in props:
                     raise FeatureError(f"Invalid graph node {node_id}.")
                 nodes.append({"id": node_id, "label": row["label"], "props": props})
-        ids = {node["id"] for node in nodes}
-        if len(nodes) != len(ids):
-            raise FeatureError("Duplicate graph node IDs.")
+    except (OSError, ValueError, KeyError, TypeError):
+        raise FeatureError("The supplied graph nodes are missing or invalid.") from None
+    if len(nodes) != len({node["id"] for node in nodes}):
+        raise FeatureError("Duplicate graph node IDs.")
+    return nodes
+
+
+def graph_tables(root=DATASET):
+    nodes = graph_nodes(root)
+    ids = {node["id"] for node in nodes}
+    edges = []
+    try:
         with (root / "data/graph/relationships.csv").open(encoding="utf-8", newline="") as file:
             for row in csv.DictReader(file):
                 if row["relationship"] not in RELATIONSHIPS or not {row["source_id"], row["target_id"]} <= ids:

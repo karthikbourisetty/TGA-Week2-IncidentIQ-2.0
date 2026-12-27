@@ -241,7 +241,7 @@ def dependency_diagram(paths, entities, selected_entity=None):
 def dependency_explorer():
     page_heading("Dependency Explorer", "Trace upstream dependencies and see which services may be affected downstream.")
     try:
-        nodes, _ = neo4j_graph.graph_tables()
+        nodes = neo4j_graph.graph_nodes()
     except FeatureError as error:
         st.warning(str(error))
         return
