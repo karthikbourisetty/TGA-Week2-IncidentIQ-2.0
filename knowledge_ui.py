@@ -19,9 +19,26 @@ SUGGESTIONS = [
 ]
 
 
-def show_response(response):
+def show_source_list(response):
+    if not response.sources:
+        st.caption("No knowledge-base sources were cited for this response.")
+        return
+    cited = response.cited_ids
+    st.markdown("**Sources used**" if cited else "**Retrieved evidence**")
+    for source_id in cited or response.sources:
+        cards = response.sources[source_id]
+        providers = ", ".join(dict.fromkeys(card["kind"] for card in cards))
+        title = cards[0]["title"]
+        with st.expander(f"{source_id} · {title} · {providers}", icon=":material/library_books:"):
+            for card in cards:
+                source_excerpt(card)
+
+
+def show_response(response, *, list_sources=False):
     st.markdown(response.text)
-    if response.sources:
+    if list_sources:
+        show_source_list(response)
+    elif response.sources:
         ids = response.cited_ids or list(response.sources)
         with st.expander(f"Sources · {len(ids)}", icon=":material/library_books:"):
             for key in ids:
@@ -43,6 +60,8 @@ def show_response(response):
                         st.text(", ".join(step["source_ids"]))
                     if step["error"]:
                         st.caption(step["error"])
+    elif list_sources:
+        st.caption("Tool activity: no tools were called.")
 
 
 def assistant():
@@ -69,7 +88,7 @@ def assistant():
     for question, response in history:
         st.chat_message("user").text(question)
         with st.chat_message("assistant", avatar=":material/auto_awesome:"):
-            show_response(response)
+            show_response(response, list_sources=True)
 
     typed = st.chat_input("Ask IncidentIQ about the synthetic environment", max_chars=4000)
     question = typed or chosen

@@ -22,6 +22,7 @@ CITATION = re.compile(r"\[[ \t]*`?([A-Z][A-Z0-9-]{1,63})`?[ \t]*\](?:\(#[^()\n]*
 PATH_EDGE = r"\s*(?:-\[:DEPENDS_ON\]->|→|->)\s*"
 ENTITY_ID = r"(?:APP|CMP)-[A-Z0-9-]+"
 PATH = re.compile(rf"\b{ENTITY_ID}(?:{PATH_EDGE}{ENTITY_ID})+")
+TROUBLESHOOTING_REQUEST = re.compile(r"\b(?:troubleshoot|diagnose)\b", re.IGNORECASE)
 SAFE_ENUMS = {
     "direction": {"upstream", "downstream", "both"},
     "document_type": {"incident", "rca", "runbook", "policy"},
@@ -103,8 +104,9 @@ def safe_arguments(arguments):
 
 
 class AgentRun:
-    def __init__(self, max_calls, deadline):
+    def __init__(self, max_calls, deadline, *, search_first=False):
         self.max_calls = max_calls
+        self.search_first = search_first
         self.deadline = deadline
         self.trace = []
         self.sources = {}
@@ -118,8 +120,11 @@ class AgentRun:
                 raise TimeoutError
             with self.lock:
                 exhausted = len(self.trace) >= self.max_calls
+                require_search = self.search_first and not self.trace
             if exhausted:
                 request = request.override(tools=[], tool_choice=None)
+            elif require_search:
+                request = request.override(tool_choice="search_knowledge_base")
             return handler(request)
 
         @wrap_tool_call
@@ -206,7 +211,9 @@ def invoke_agent(model, run, messages, previous):
         if not isinstance(final, AIMessage) or final.tool_calls or not final.text:
             return None
 
-        sources, _ = run.snapshot()
+        sources, trace = run.snapshot()
+        if run.search_first and not any(step["tool"] == "search_knowledge_base" for step in trace):
+            return "I couldn't search the knowledge base for this troubleshooting request.", [], False
         available = {}
         merge_sources(available, previous)
         merge_sources(available, sources)
@@ -242,7 +249,9 @@ def ask(question, history=()):
     except (ValueError, TypeError):
         return Response("Check the OpenRouter model and base URL settings.", verified=False)
 
-    run = AgentRun(max_calls, monotonic() + timeout)
+    run = AgentRun(
+        max_calls, monotonic() + timeout, search_first=bool(TROUBLESHOOTING_REQUEST.search(question)),
+    )
     previous = {}
     messages = []
     for asked, response in history[-6:]:

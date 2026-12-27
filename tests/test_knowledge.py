@@ -13,7 +13,7 @@ from pinecone import Document as IndexedDocument
 from pinecone.errors import PineconeConnectionError
 from streamlit.testing.v1 import AppTest
 
-from agent.sre_agent import ask, validate_answer
+from agent.sre_agent import Response, ask, validate_answer
 from agent.tools import build_tools
 from config import ROOT, FeatureError, Unavailable
 from knowledge import neo4j_graph, pinecone_store
@@ -314,6 +314,32 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(len(reply.trace), 1)
         search.assert_not_called()
 
+    @patch("agent.tools.pinecone_store.search")
+    def test_troubleshooting_requires_search_first(self, search):
+        search.return_value = [{
+            "document_id": "RB-KAFKA-001", "chunk_id": "RB-KAFKA-001-chunk-000",
+            "title": "Kafka broker saturation", "text": "Compare broker metrics with the baseline.",
+            "source": "data/runbooks/RB-KAFKA-001.md",
+        }]
+        replies = [
+            call_tool("search_knowledge_base", {"query": "Kafka broker saturation", "document_type": "runbook"}, "1"),
+            AIMessage(content="Compare broker metrics with the baseline [RB-KAFKA-001]."),
+        ]
+        with patch.object(ScriptedModel, "bind_tools", autospec=True, side_effect=lambda model, *_a, **_kw: model) as bind:
+            reply = self.run_agent(replies, question="How do I troubleshoot Kafka broker saturation?")
+        self.assertEqual(bind.call_args_list[0].kwargs["tool_choice"], "search_knowledge_base")
+        self.assertTrue(reply.verified)
+        self.assertEqual(reply.cited_ids, ["RB-KAFKA-001"])
+        self.assertEqual([step["tool"] for step in reply.trace], ["search_knowledge_base"])
+
+    def test_troubleshooting_without_search_is_not_an_evidence_answer(self):
+        reply = self.run_agent(
+            [AIMessage(content="Check broker metrics.")], question="How do I troubleshoot Kafka broker saturation?",
+        )
+        self.assertFalse(reply.verified)
+        self.assertIn("couldn't search", reply.text)
+        self.assertFalse(reply.trace)
+
     def test_citation_repair_uses_existing_evidence_without_repeating_tools(self):
         replies = [
             call_tool("calculate_mttr", {"application": "Kafka"}, "1"),
@@ -370,6 +396,36 @@ class KnowledgeScreensTests(unittest.TestCase):
                 self.assertFalse(app.file_uploader)
         app.button[0].click().run()
         self.assertEqual(len(app.warning), 3)
+
+    def test_assistant_lists_each_cited_source_below_the_answer(self):
+        app = AppTest.from_file(str(ROOT / "app.py")).run()
+        app.sidebar.radio[0].set_value("AI Knowledge Assistant").run()
+        rca = {"title": "Kafka broker saturation", "source": "data/rca/RCA-INC-164.md",
+               "text": "Historical mitigation", "kind": "Pinecone"}
+        graph = {"title": "Dependency path", "source": "Neo4j synthetic graph",
+                 "text": "APP-SPK -[:DEPENDS_ON]-> APP-KAFKA", "kind": "Neo4j"}
+        response = Response(
+            "See the historical RCA and the dependency path [RCA-INC-164] [APP-KAFKA].",
+            sources={"RCA-INC-164": [rca, rca], "APP-KAFKA": [graph], "INC-999": [rca]},
+            cited_ids=["RCA-INC-164", "APP-KAFKA"],
+        )
+        with patch("knowledge_ui.ask", return_value=response):
+            app.chat_input[0].set_value("What happened to Kafka?").run()
+        self.assertFalse(app.exception)
+        self.assertIn("**Sources used**", app.markdown.values)
+        self.assertEqual([item.label for item in app.expander], [
+            "RCA-INC-164 · Kafka broker saturation · Pinecone",
+            "APP-KAFKA · Dependency path · Neo4j",
+        ])
+
+    def test_assistant_shows_when_no_sources_or_tools_were_used(self):
+        app = AppTest.from_file(str(ROOT / "app.py")).run()
+        app.sidebar.radio[0].set_value("AI Knowledge Assistant").run()
+        with patch("knowledge_ui.ask", return_value=Response("MTTR means mean time to recover.")):
+            app.chat_input[0].set_value("What does MTTR mean?").run()
+        self.assertFalse(app.exception)
+        self.assertIn("No knowledge-base sources were cited for this response.", app.caption.values)
+        self.assertIn("Tool activity: no tools were called.", app.caption.values)
 
     def test_upload_and_filters_survive_navigation_and_stay_out_of_agent(self):
         app = AppTest.from_file(str(ROOT / "app.py")).run()
